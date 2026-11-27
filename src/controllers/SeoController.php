@@ -1679,7 +1679,7 @@ class SeoController extends Controller
         $result = [];
 
         foreach ($sections as $section) {
-            if (!$this->sectionSupportsSectionSeo($section)) {
+            if (!in_array($this->sectionType($section), ['channel', 'structure', 'single'], true)) {
                 continue;
             }
 
