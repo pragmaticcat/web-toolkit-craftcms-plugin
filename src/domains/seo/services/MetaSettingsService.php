@@ -35,6 +35,10 @@ class MetaSettingsService
             'robots' => $this->sanitizeRobots($row['robots'] ?? null),
             'robotsTxt' => $this->sanitizeRobotsTxt($row['robotsTxt'] ?? null),
             'canonicalSiteId' => !empty($row['canonicalSiteId']) ? (int)$row['canonicalSiteId'] : null,
+            'aiCrawlers' => AgentReadinessService::sanitizeAiCrawlerPolicy($row['aiCrawlers'] ?? null),
+            'agentFilesEnabled' => (bool)($row['agentFilesEnabled'] ?? true),
+            'markdownResponses' => (bool)($row['markdownResponses'] ?? false),
+            'llmsTxtIntro' => trim((string)($row['llmsTxtIntro'] ?? '')),
             'googleSiteVerification' => trim((string)($row['googleSiteVerification'] ?? '')),
             'twitterSite' => trim((string)($row['twitterSite'] ?? '')),
             'twitterCreator' => trim((string)($row['twitterCreator'] ?? '')),
@@ -102,6 +106,10 @@ class MetaSettingsService
             'robots' => $this->sanitizeRobots($this->pick($input, 'robots', $current['robots'])),
             'robotsTxt' => $this->sanitizeRobotsTxt($this->pick($input, 'robotsTxt', $current['robotsTxt'])),
             'canonicalSiteId' => $this->normalizeElementId($this->pick($input, 'canonicalSiteId', $current['canonicalSiteId'])) ?: null,
+            'aiCrawlers' => AgentReadinessService::sanitizeAiCrawlerPolicy($this->pick($input, 'aiCrawlers', $current['aiCrawlers'])),
+            'agentFilesEnabled' => $this->pickBool($input, 'agentFilesEnabled', (bool)$current['agentFilesEnabled']) ? 1 : 0,
+            'markdownResponses' => $this->pickBool($input, 'markdownResponses', (bool)$current['markdownResponses']) ? 1 : 0,
+            'llmsTxtIntro' => trim((string)$this->pick($input, 'llmsTxtIntro', $current['llmsTxtIntro'])),
             'googleSiteVerification' => trim((string)$this->pick($input, 'googleSiteVerification', $current['googleSiteVerification'])),
             'twitterSite' => trim((string)$this->pick($input, 'twitterSite', $current['twitterSite'])),
             'twitterCreator' => trim((string)$this->pick($input, 'twitterCreator', $current['twitterCreator'])),
@@ -142,6 +150,20 @@ class MetaSettingsService
             ...$data,
             'dateUpdated' => $now,
         ])->execute();
+
+        $this->invalidateAgentCaches();
+    }
+
+    /**
+     * Clears the agent files built from these settings (llms.txt).
+     */
+    private function invalidateAgentCaches(): void
+    {
+        try {
+            (new AgentReadinessService())->invalidateCaches();
+        } catch (\Throwable) {
+            // The cache is only an optimisation.
+        }
     }
 
     public function getSectionSettings(int $siteId, int $sectionId): array
@@ -260,6 +282,10 @@ class MetaSettingsService
             'robots' => '',
             'robotsTxt' => '',
             'canonicalSiteId' => null,
+            'aiCrawlers' => AgentReadinessService::AI_CRAWLERS_ALLOW,
+            'agentFilesEnabled' => true,
+            'markdownResponses' => false,
+            'llmsTxtIntro' => '',
             'googleSiteVerification' => '',
             'twitterSite' => '',
             'twitterCreator' => '',
@@ -414,6 +440,10 @@ class MetaSettingsService
                 'robots' => Schema::TYPE_STRING . '(128)',
                 'robotsTxt' => Schema::TYPE_TEXT,
                 'canonicalSiteId' => Schema::TYPE_INTEGER,
+                'aiCrawlers' => Schema::TYPE_STRING . "(16) NOT NULL DEFAULT 'allow'",
+                'agentFilesEnabled' => Schema::TYPE_BOOLEAN . ' NOT NULL DEFAULT 1',
+                'markdownResponses' => Schema::TYPE_BOOLEAN . ' NOT NULL DEFAULT 0',
+                'llmsTxtIntro' => Schema::TYPE_TEXT,
                 'googleSiteVerification' => Schema::TYPE_STRING . '(255)',
                 'twitterSite' => Schema::TYPE_STRING . '(64)',
                 'twitterCreator' => Schema::TYPE_STRING . '(64)',
@@ -599,6 +629,10 @@ class MetaSettingsService
             'strategyNotes' => Schema::TYPE_TEXT,
             'maxImageCandidates' => Schema::TYPE_INTEGER . ' NOT NULL DEFAULT 12',
             'maxSourceTextChars' => Schema::TYPE_INTEGER . ' NOT NULL DEFAULT 6000',
+            'aiCrawlers' => Schema::TYPE_STRING . "(16) NOT NULL DEFAULT 'allow'",
+            'agentFilesEnabled' => Schema::TYPE_BOOLEAN . ' NOT NULL DEFAULT 1',
+            'markdownResponses' => Schema::TYPE_BOOLEAN . ' NOT NULL DEFAULT 0',
+            'llmsTxtIntro' => Schema::TYPE_TEXT,
         ];
 
         $columns = Craft::$app->getDb()->getTableSchema(self::TABLE, true)?->columns ?? [];

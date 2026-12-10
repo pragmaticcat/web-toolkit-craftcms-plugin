@@ -22,12 +22,15 @@ class SeoFeature implements FeatureProviderInterface
             'pragmatic-toolkit/seo/sitemap' => 'pragmatic-web-toolkit/seo/sitemap',
             'pragmatic-toolkit/seo/strategy' => 'pragmatic-web-toolkit/seo/strategy',
             'pragmatic-toolkit/seo/prompts' => 'pragmatic-web-toolkit/seo/prompts',
+            'pragmatic-toolkit/seo/agents' => 'pragmatic-web-toolkit/seo/agents',
         ];
     }
     public function siteRoutes(): array
     {
         return [
             'robots.txt' => 'pragmatic-web-toolkit/seo/robots-txt',
+            'llms.txt' => 'pragmatic-web-toolkit/seo/llms-txt',
+            'openapi.json' => 'pragmatic-web-toolkit/seo/openapi-json',
             'sitemap.xml' => 'pragmatic-web-toolkit/seo/sitemap-xml',
             'sitemap-<sectionHandle:[a-zA-Z0-9\\-_]+>.xml' => 'pragmatic-web-toolkit/seo/sitemap-section-xml',
         ];

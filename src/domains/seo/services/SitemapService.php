@@ -152,11 +152,12 @@ class SitemapService
     /**
      * The robots.txt body served for a site on the given host.
      */
-    public function robotsTxt(int $siteId, ?string $host): string
+    public function robotsTxt(int $siteId, ?string $host, ?string $hostInfo = null): string
     {
         $settings = PragmaticWebToolkit::$plugin->seoMetaSettings->getSiteSettings($siteId);
 
-        if (Craft::$app->getConfig()->getGeneral()->disallowRobots) {
+        $disallowRobots = (bool)Craft::$app->getConfig()->getGeneral()->disallowRobots;
+        if ($disallowRobots) {
             $rules = "User-agent: *\nDisallow: /";
         } else {
             $rules = $settings['robotsTxt'] !== '' ? $settings['robotsTxt'] : "User-agent: *\nDisallow:";
@@ -170,6 +171,9 @@ class SitemapService
         $rules = implode("\n", $lines);
 
         $lines = [$rules];
+        if (!$disallowRobots && $hostInfo !== null) {
+            array_push($lines, ...PragmaticWebToolkit::$plugin->seoAgents->robotsTxtLines($siteId, $hostInfo, (string)$settings['robotsTxt']));
+        }
         $sitemapUrls = $this->robotsSitemapUrls($host);
         if ($sitemapUrls !== []) {
             $lines[] = '';
