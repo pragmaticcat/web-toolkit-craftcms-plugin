@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Prepare sites for AI agents, in a new SEO tab "IA / Agentes" that also lists the URLs to check:
+  - Serve `/llms.txt`, a Markdown index of every language and every sitemap page with its exact URL, built from published entries and cached until an entry or the SEO options change.
+  - Serve `/openapi.json`, describing what an agent can request: the index, robots.txt, each language's sitemap and any page as HTML or Markdown.
+  - Optionally serve each page as Markdown on its own URL when the request sends `Accept: text/markdown`, without menus, scripts or styles, with the HTML URL as canonical (`Link` header) and `Vary: Accept`. The Markdown starts with the page's title, URL, description, language, publication and update dates, author (when the page publishes it) and the URLs of its other language versions. Pages announce it with `<link rel="alternate" type="text/markdown">`. A missing page answers agents with a Markdown 404 that points to `/llms.txt` and each language's home page. Off by default.
+  - Choose a robots.txt policy for AI crawlers (allow all, block training bots, block all), and link robots.txt to `/llms.txt` and `/openapi.json`. Editors' own robots.txt rules for these bots take precedence.
 - Let editors mark a redirect rule as intended, so Pragmatic Web Monitor lists it as expected instead of alerting. The health endpoint reports these as `finding_exceptions` and announces the `finding_exceptions` capability.
 - Add a signed `POST monitor/run-queue` endpoint that runs waiting queue jobs within a time budget, so PWM can run the queue of sites that have no cron or worker.
 - Add a signed `POST monitor/resolve` endpoint that tells PWM whether URLs work (live element, file, route, template, redirect, disabled or not found) without HTTP requests, so PWM stops requesting every link and tripping hosting rate limiters.

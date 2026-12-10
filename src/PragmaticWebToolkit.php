@@ -63,6 +63,7 @@ use pragmatic\webtoolkit\domains\seo\services\SeoAiService;
 use pragmatic\webtoolkit\domains\seo\services\SeoPromptsService;
 use pragmatic\webtoolkit\domains\seo\services\MetaSettingsService as SeoMetaSettingsService;
 use pragmatic\webtoolkit\domains\seo\services\SitemapService as SeoSitemapService;
+use pragmatic\webtoolkit\domains\seo\services\AgentReadinessService as SeoAgentReadinessService;
 use pragmatic\webtoolkit\domains\seo\variables\PragmaticSeoVariable;
 use pragmatic\webtoolkit\domains\sync\services\MysqlDumpService;
 use pragmatic\webtoolkit\domains\sync\services\MysqlRestoreService;
@@ -121,6 +122,7 @@ use yii\base\InvalidConfigException;
  * @property SeoPromptsService $seoPrompts
  * @property SeoMetaSettingsService $seoMetaSettings
  * @property SeoSitemapService $seoSitemap
+ * @property SeoAgentReadinessService $seoAgents
  * @property SyncSettingsService $syncSettings
  * @property MysqlDumpService $syncMysqlDump
  * @property MysqlRestoreService $syncMysqlRestore
@@ -143,7 +145,7 @@ class PragmaticWebToolkit extends Plugin
 
     public bool $hasCpSection = true;
     public string $templateRoot = 'src/templates';
-    public string $schemaVersion = '1.6.1';
+    public string $schemaVersion = '1.6.2';
     private bool $seoFieldsTranslationEnsured = false;
 
     public function init(): void
@@ -209,6 +211,7 @@ class PragmaticWebToolkit extends Plugin
             'seoPrompts' => SeoPromptsService::class,
             'seoMetaSettings' => SeoMetaSettingsService::class,
             'seoSitemap' => SeoSitemapService::class,
+            'seoAgents' => SeoAgentReadinessService::class,
             'syncSettings' => SyncSettingsService::class,
             'syncMysqlDump' => MysqlDumpService::class,
             'syncMysqlRestore' => MysqlRestoreService::class,
@@ -246,6 +249,7 @@ class PragmaticWebToolkit extends Plugin
         $this->registerLanguageRedirectHandling();
         $this->registerRedirectHandling();
         $this->registerMonitorEvents();
+        $this->registerAgentMarkdownResponses();
 
         Craft::$app->onInit(function () {
             $this->ensureSeoFieldsAreTranslatable();
@@ -537,6 +541,28 @@ JS;
      *
      * @return void
      */
+    /**
+     * Serves pages as Markdown on the same URL when an agent asks for it with Accept: text/markdown.
+     */
+    private function registerAgentMarkdownResponses(): void
+    {
+        if (!(Craft::$app instanceof WebApplication)) {
+            return;
+        }
+
+        Event::on(\yii\web\Response::class, \yii\web\Response::EVENT_AFTER_PREPARE, function (Event $event): void {
+            $response = $event->sender;
+            if (!$response instanceof \craft\web\Response) {
+                return;
+            }
+            try {
+                $this->seoAgents->handleResponse($response);
+            } catch (\Throwable $e) {
+                Craft::error('Could not serve the Markdown version of the page: ' . $e->getMessage(), __METHOD__);
+            }
+        });
+    }
+
     private function registerRedirectHandling(): void
     {
         if (Craft::$app instanceof WebApplication) {

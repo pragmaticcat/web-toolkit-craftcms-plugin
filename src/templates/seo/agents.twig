@@ -1,0 +1,116 @@
+{% extends 'pragmatic-web-toolkit/seo/_layout' %}
+{% import "_includes/forms" as forms %}
+
+{% set title = 'IA / Agentes' %}
+{% set selectedTab = 'agents' %}
+
+{% set crumbs = [
+  { label: 'SEO', url: url('pragmatic-toolkit/seo') },
+  { label: 'IA / Agentes', url: url('pragmatic-toolkit/seo/agents') },
+] %}
+
+{% block content %}
+  {% css %}
+    .seo-option-help { margin-top: -8px; margin-bottom: 14px; color: #606d7b; font-size: 12px; }
+    .seo-option-help summary { cursor: pointer; user-select: none; font-weight: 600; }
+    .seo-option-help p { margin: 6px 0 0; line-height: 1.45; }
+    .seo-agents-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 18px; }
+    .seo-options-block { border: 1px solid #e5e7eb; border-radius: 8px; padding: 14px; background: #fff; }
+    .seo-options-block h3 { margin: 0 0 4px; font-size: 15px; }
+    .seo-options-block > p { margin: 0 0 14px; }
+    .seo-agents-checks li { margin-bottom: 10px; }
+    .seo-agents-checks code { display: block; margin-top: 4px; padding: 6px 8px; background: #f3f4f6; border-radius: 4px; word-break: break-all; white-space: pre-wrap; }
+    @media (max-width: 1023px) { .seo-agents-grid { grid-template-columns: 1fr; } }
+  {% endcss %}
+
+  {% if disallowRobots %}
+    <p class="warning has-icon"><span class="icon" aria-hidden="true"></span>
+      <span><code>disallowRobots</code> está activo en este entorno: robots.txt bloquea todo y no se publican <code>/llms.txt</code> ni <code>/openapi.json</code>.</span>
+    </p>
+  {% endif %}
+
+  <form method="post" accept-charset="UTF-8">
+    {{ csrfInput() }}
+    {{ actionInput('pragmatic-web-toolkit/seo/save-options') }}
+    {{ redirectInput('pragmatic-toolkit/seo/agents', { site: selectedSite.handle }) }}
+    <input type="hidden" name="site" value="{{ selectedSiteId }}">
+
+    <div class="seo-agents-grid">
+      <section class="seo-options-block">
+        <h3>Agentes de IA</h3>
+        <p class="light">Ayuda a ChatGPT, Claude y otros asistentes a encontrar y leer el contenido del sitio. Complementa el SEO tradicional, no lo sustituye.</p>
+
+        {{ forms.lightswitchField({
+          label: 'Publicar /llms.txt y /openapi.json',
+          name: 'settings[agentFilesEnabled]',
+          on: settings.agentFilesEnabled ?? true,
+        }) }}
+        <details class="seo-option-help">
+          <summary>¿Qué hace este valor?</summary>
+          <p><code>/llms.txt</code> es un índice en Markdown con cada idioma y cada página del sitemap, con su URL exacta, para que un agente no tenga que adivinarlas. <code>/openapi.json</code> describe qué puede pedir un agente (índice, robots.txt, sitemaps y páginas). Ambos se generan con las entradas publicadas y se enlazan desde robots.txt. <a href="https://llmstxt.org/" target="_blank" rel="noopener">Saber más</a></p>
+        </details>
+
+        {{ forms.textareaField({
+          label: 'Resumen para llms.txt',
+          name: 'settings[llmsTxtIntro]',
+          value: settings.llmsTxtIntro ?? '',
+          placeholder: settings.defaultSiteDescription ?? '',
+          rows: 3,
+        }) }}
+        <details class="seo-option-help">
+          <summary>¿Qué hace este valor?</summary>
+          <p>Una o dos frases sobre quién sois y qué ofrecéis, que encabezan el llms.txt. Si se deja vacío se usa la descripción por defecto del sitio.</p>
+        </details>
+
+        {{ forms.lightswitchField({
+          label: 'Servir páginas en Markdown (Accept: text/markdown)',
+          name: 'settings[markdownResponses]',
+          on: settings.markdownResponses ?? false,
+        }) }}
+        <details class="seo-option-help">
+          <summary>¿Qué hace este valor?</summary>
+          <p>Cuando un agente pide una página con la cabecera <code>Accept: text/markdown</code>, recibe el contenido en Markdown (sin menú, scripts ni estilos) en la misma URL, con el HTML declarado como canónico, las URLs de los demás idiomas y las fechas de publicación y actualización. Cada página lo anuncia con <code>&lt;link rel="alternate" type="text/markdown"&gt;</code>. Los navegadores y buscadores siguen recibiendo HTML. Se añade <code>Vary: Accept</code> a las páginas; si usáis una caché estática en el servidor o en un CDN, debe respetar esa cabecera. Pruébalo con <code>curl -H "Accept: text/markdown" {{ siteBaseUrl }}/</code></p>
+        </details>
+
+        {{ forms.selectField({
+          label: 'Rastreadores de IA en robots.txt',
+          name: 'settings[aiCrawlers]',
+          value: settings.aiCrawlers ?? 'allow',
+          options: [
+            { label: 'Permitir todos (mismas reglas que los buscadores)', value: 'allow' },
+            { label: 'Bloquear entrenamiento (GPTBot, ClaudeBot, Google-Extended…), permitir búsqueda y consultas', value: 'block-training' },
+            { label: 'Bloquear todos los rastreadores de IA', value: 'block-all' },
+          ],
+        }) }}
+        <details class="seo-option-help">
+          <summary>¿Qué hace este valor?</summary>
+          <p>Los bots de entrenamiento (GPTBot, ClaudeBot) recogen contenido para entrenar modelos; los de búsqueda (OAI-SearchBot, Claude-SearchBot) indexan para los buscadores con IA; y los de usuario (ChatGPT-User, Claude-User) leen una página cuando alguien lo pide a su asistente. Bloquear búsqueda y usuario hace que el sitio no aparezca en las respuestas de esos asistentes. Si las reglas de robots.txt de la pestaña Opciones ya nombran alguno de estos bots, se respetan las vuestras.</p>
+        </details>
+      </section>
+
+      <section class="seo-options-block">
+        <h3>Comprobar</h3>
+        <p class="light">Con los cambios guardados, estas direcciones deberían responder:</p>
+        <ul class="seo-agents-checks">
+          {% if hostInfo %}
+            <li>Índice para agentes
+              <code><a href="{{ hostInfo }}/llms.txt" target="_blank" rel="noopener">{{ hostInfo }}/llms.txt</a></code></li>
+            <li>Qué puede pedir un agente
+              <code><a href="{{ hostInfo }}/openapi.json" target="_blank" rel="noopener">{{ hostInfo }}/openapi.json</a></code></li>
+            <li>Reglas para rastreadores
+              <code><a href="{{ hostInfo }}/robots.txt" target="_blank" rel="noopener">{{ hostInfo }}/robots.txt</a></code></li>
+            <li>Página en Markdown
+              <code>curl -H "Accept: text/markdown" {{ siteBaseUrl }}/</code></li>
+          {% else %}
+            <li>Este sitio no tiene URLs públicas.</li>
+          {% endif %}
+        </ul>
+        <p class="light">Lo que más suele impedir que un agente lea un sitio no es el formato, sino la protección antibots del hosting o del CDN (retos de JavaScript, bloqueos por user-agent o límites de peticiones). Revisa que los bots que permites aquí no se bloqueen también ahí.</p>
+      </section>
+    </div>
+
+    <div class="buttons">
+      <button type="submit" class="btn submit">{{ 'Save'|t('app') }}</button>
+    </div>
+  </form>
+{% endblock %}

@@ -204,6 +204,10 @@ class PragmaticSeoVariable
 
         if ($canonicalUrl !== null) {
             $tags[] = '<link rel="canonical" href="' . $this->e($canonicalUrl) . '">';
+            if (!empty($settings['markdownResponses']) && !Craft::$app->getRequest()->getIsCpRequest()) {
+                // Same URL: agents get the Markdown version by sending Accept: text/markdown.
+                $tags[] = '<link rel="alternate" type="text/markdown" href="' . $this->e($canonicalUrl) . '">';
+            }
         }
         if ($enableHreflang) {
             foreach ($this->buildHrefLangLinks($element, $settings) as $alt) {

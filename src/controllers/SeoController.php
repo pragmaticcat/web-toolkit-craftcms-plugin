@@ -35,11 +35,11 @@ class SeoController extends Controller
 {
     private const SITEMAP_MAX_IMAGES_PER_URL = 3;
 
-    protected array|int|bool $allowAnonymous = ['robots-txt', 'sitemap-xml', 'sitemap-section-xml'];
+    protected array|int|bool $allowAnonymous = ['robots-txt', 'sitemap-xml', 'sitemap-section-xml', 'llms-txt', 'openapi-json'];
 
     public function beforeAction($action): bool
     {
-        if (in_array($action->id, ['robots-txt', 'sitemap-xml', 'sitemap-section-xml'], true)) {
+        if (in_array($action->id, ['robots-txt', 'sitemap-xml', 'sitemap-section-xml', 'llms-txt', 'openapi-json'], true)) {
             $this->response->getHeaders()->set('X-Robots-Tag', 'noindex, nofollow');
             return parent::beforeAction($action);
         }
@@ -73,6 +73,23 @@ class SeoController extends Controller
             'selectedSite' => $selectedSite,
             'selectedSiteId' => $selectedSiteId,
             'settings' => $settings,
+        ]);
+    }
+
+    public function actionAgents(): Response
+    {
+        $selectedSite = Cp::requestedSite() ?? Craft::$app->getSites()->getPrimarySite();
+        $selectedSiteId = (int)$selectedSite->id;
+        $baseUrl = rtrim((string)$selectedSite->getBaseUrl(), '/');
+        $hostInfo = $baseUrl !== '' ? (string)preg_replace('#^(https?://[^/]+).*$#i', '$1', $baseUrl) : '';
+
+        return $this->renderTemplate('pragmatic-web-toolkit/seo/agents', [
+            'selectedSite' => $selectedSite,
+            'selectedSiteId' => $selectedSiteId,
+            'settings' => PragmaticWebToolkit::$plugin->seoMetaSettings->getSiteSettings($selectedSiteId),
+            'siteBaseUrl' => $baseUrl,
+            'hostInfo' => $hostInfo,
+            'disallowRobots' => (bool)Craft::$app->getConfig()->getGeneral()->disallowRobots,
         ]);
     }
 
@@ -1306,7 +1323,7 @@ class SeoController extends Controller
         }
 
         $site = Craft::$app->getSites()->getCurrentSite();
-        $content = PragmaticWebToolkit::$plugin->seoSitemap->robotsTxt((int)$site->id, Craft::$app->getRequest()->getHostName());
+        $content = PragmaticWebToolkit::$plugin->seoSitemap->robotsTxt((int)$site->id, Craft::$app->getRequest()->getHostName(), Craft::$app->getRequest()->getHostInfo());
 
         $response = Craft::$app->getResponse();
         $response->getHeaders()->set('Content-Type', 'text/plain; charset=UTF-8');
@@ -1314,6 +1331,52 @@ class SeoController extends Controller
         $response->content = $content;
 
         return $response;
+    }
+
+    /**
+     * Serves the llms.txt index of every site on this host.
+     */
+    public function actionLlmsTxt(): Response
+    {
+        $site = $this->requireAgentFiles();
+        $content = PragmaticWebToolkit::$plugin->seoAgents->llmsTxt($site, Craft::$app->getRequest()->getHostInfo());
+
+        $response = Craft::$app->getResponse();
+        $response->getHeaders()->set('Content-Type', 'text/plain; charset=UTF-8');
+        $response->format = Response::FORMAT_RAW;
+        $response->content = $content;
+
+        return $response;
+    }
+
+    /**
+     * Serves the OpenAPI description of what an agent can request from this host.
+     */
+    public function actionOpenapiJson(): Response
+    {
+        $site = $this->requireAgentFiles();
+        $document = PragmaticWebToolkit::$plugin->seoAgents->openApi($site, Craft::$app->getRequest()->getHostInfo());
+
+        $response = Craft::$app->getResponse();
+        $response->getHeaders()->set('Content-Type', 'application/json; charset=UTF-8');
+        $response->format = Response::FORMAT_RAW;
+        $response->content = (string)json_encode($document, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+        return $response;
+    }
+
+    private function requireAgentFiles(): \craft\models\Site
+    {
+        if (!PragmaticWebToolkit::$plugin->domains->isEnabled('seo')) {
+            throw new NotFoundHttpException();
+        }
+        $site = Craft::$app->getSites()->getCurrentSite();
+        $settings = PragmaticWebToolkit::$plugin->seoMetaSettings->getSiteSettings((int)$site->id);
+        if (empty($settings['agentFilesEnabled']) || Craft::$app->getConfig()->getGeneral()->disallowRobots) {
+            throw new NotFoundHttpException();
+        }
+
+        return $site;
     }
 
     public function actionSitemapXml(): Response
