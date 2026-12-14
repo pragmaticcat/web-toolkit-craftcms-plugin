@@ -41,91 +41,141 @@
 {% set fontFamily = settings.fontFamily ?? '"Red Hat Text", sans-serif' %}
 
 <style>
-  .age-verification-wrapper {
-    background: rgba(0, 0, 0, 0.7);
-    position: fixed;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    z-index: 10000;
-    display: none;
-    overflow: hidden;
+  /*
+   * Self-contained styles: the popup must look the same whatever the host page
+   * styles. Every descendant is reset to browser defaults, then the popup rules
+   * re-apply its own look. The id selector outranks the page's class rules, and
+   * !important on text properties wins over the page's own !important rules.
+   */
+  #age-verification-wrapper *,
+  #age-verification-wrapper *::before,
+  #age-verification-wrapper *::after {
+    all: revert;
+    box-sizing: border-box !important;
+    font-family: inherit !important;
+    color: inherit !important;
+    letter-spacing: normal !important;
+    text-transform: none !important;
+    text-shadow: none !important;
+    font-style: normal !important;
+    font-weight: 400 !important;
+  }
+
+  #age-verification-wrapper {
+    all: revert;
+    box-sizing: border-box !important;
+    background: rgba(0, 0, 0, 0.7) !important;
+    position: fixed !important;
+    top: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    z-index: 10000 !important;
+    display: none !important;
+    overflow: hidden !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    color: #000 !important;
     font-family: {{ fontFamily|raw }} !important;
+    font-size: 16px !important;
+    line-height: 1.4 !important;
+    text-align: left !important;
   }
 
-  .age-verification-wrapper.show {
-    display: block;
+  #age-verification-wrapper.show {
+    display: block !important;
   }
 
-  .age-verification-wrapper .age-verification-popup {
-    background-color: #fff;
-    width: min(400px, calc(100vw - 24px));
-    z-index: 100000;
-    top: 50%;
-    left: 50%;
+  #age-verification-wrapper .age-verification-popup {
+    background: #fff !important;
+    color: #000 !important;
+    width: min(400px, calc(100vw - 24px)) !important;
+    max-height: calc(100vh - 24px) !important;
+    overflow-y: auto !important;
+    z-index: 100000 !important;
+    top: 50% !important;
+    left: 50% !important;
     transform: translate(-50%, -50%) !important;
-    box-shadow: 0 3px 6px rgba(0, 0, 0, 0.3);
-    position: absolute;
-    padding: 40px;
-    border-radius: 20px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
+    box-shadow: 0 3px 6px rgba(0, 0, 0, 0.3) !important;
+    position: absolute !important;
+    margin: 0 !important;
+    padding: 40px !important;
+    border: 0 !important;
+    border-radius: 20px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
   }
 
-  .age-verification-wrapper .age-verification-popup .logo {
-    width: 200px;
-    margin-bottom: 40px;
+  #age-verification-wrapper .age-verification-popup .logo {
+    display: block !important;
+    width: 200px !important;
+    margin: 0 0 40px !important;
+    padding: 0 !important;
   }
 
-  .age-verification-wrapper .age-verification-popup .logo img {
-    max-width: 100%;
-    height: auto;
-    display: block;
+  #age-verification-wrapper .age-verification-popup .logo img {
+    max-width: 100% !important;
+    height: auto !important;
+    display: block !important;
+    margin: 0 !important;
+    border: 0 !important;
   }
 
-  .age-verification-wrapper .age-verification-popup .previous-text {
-    text-align: center;
-    font-size: 1rem;
-    line-height: 1.4rem;
+  #age-verification-wrapper .age-verification-popup .previous-text {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    text-align: center !important;
+    font-size: 16px !important;
+    line-height: 22px !important;
   }
 
-  .age-verification-wrapper .age-verification-popup .after-text {
-    text-align: center;
-    font-size: 0.8rem;
-    line-height: 1.2rem;
+  #age-verification-wrapper .age-verification-popup .after-text {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    text-align: center !important;
+    font-size: 13px !important;
+    line-height: 19px !important;
   }
 
-  .age-verification-wrapper .age-verification-popup .buttons {
-    display: flex;
-    flex-direction: row;
-    justify-content: center;
-    width: 100%;
-    margin: 20px 0;
-    gap: 10px;
+  #age-verification-wrapper .age-verification-popup .buttons {
+    display: flex !important;
+    flex-direction: row !important;
+    justify-content: center !important;
+    width: 100% !important;
+    margin: 20px 0 !important;
+    padding: 0 !important;
+    gap: 10px !important;
   }
 
-  .age-verification-wrapper .age-verification-popup .buttons a {
-    border-radius: 5px;
-    text-align: center;
-    text-decoration: none;
-    padding: 10px 24px;
+  #age-verification-wrapper .age-verification-popup .buttons a {
+    display: inline-block !important;
+    border-radius: 5px !important;
+    text-align: center !important;
+    text-decoration: none !important;
+    padding: 10px 24px !important;
+    margin: 0 !important;
+    font-size: 16px !important;
+    line-height: 22px !important;
+    cursor: pointer !important;
   }
 
-  .age-verification-wrapper .age-verification-popup .buttons a.yes-button {
-    background-color: {{ primaryButtonColor }};
-    color: #fff;
-    cursor: pointer;
+  #age-verification-wrapper .age-verification-popup .buttons a.yes-button {
+    background: {{ primaryButtonColor }} !important;
+    border: 1px solid {{ primaryButtonColor }} !important;
+    color: #fff !important;
   }
 
-  .age-verification-wrapper .age-verification-popup .buttons a.yes-button:hover {
-    opacity: 0.8;
+  #age-verification-wrapper .age-verification-popup .buttons a.yes-button:hover {
+    opacity: 0.8 !important;
   }
 
-  .age-verification-wrapper .age-verification-popup .buttons a.no-button {
-    border: 1px solid #000;
-    color: #000;
+  #age-verification-wrapper .age-verification-popup .buttons a.no-button {
+    background: transparent !important;
+    border: 1px solid #000 !important;
+    color: #000 !important;
   }
 </style>
 
