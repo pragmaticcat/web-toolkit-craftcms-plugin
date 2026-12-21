@@ -84,7 +84,7 @@
         }) }}
         <details class="language-redirect-help">
           <summary>What does this do?</summary>
-          <p>When the visitor lands on a URL like <code>?{{ settings.persistQueryParam ?? 'lang' }}=ca</code>, the plugin stores that language in the preference cookie and redirects to the equivalent site URL.</p>
+          <p>When the visitor lands on a URL like <code>?{{ settings.persistQueryParam ?? 'lang' }}=ca</code>, the plugin stores that language in the preference cookie and redirects to the equivalent site URL without the parameter. This also works on excluded paths when the only matching pattern is a catch-all such as <code>.+</code>. Language switcher links don't include the parameter, so search engines only find clean URLs.</p>
         </details>
 
         <input type="hidden" name="settings[redirectStatusCode]" value="302">

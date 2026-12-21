@@ -9,6 +9,7 @@ use craft\models\Site;
 use craft\web\Request;
 use craft\web\View;
 use pragmatic\webtoolkit\PragmaticWebToolkit;
+use pragmatic\webtoolkit\domains\languageRedirect\models\LanguageRedirectSettingsModel;
 use yii\web\Cookie;
 use yii\web\Response;
 
@@ -106,103 +107,199 @@ class LanguageRedirectService
             return;
         }
 
-        $path = trim((string)$request->getPathInfo(), '/');
-        if ($this->isExcludedPath($path, $settings->excludePathPatterns)) {
-            return;
-        }
-
-        $queryParam = $settings->persistQueryParam;
-        $requestedLanguage = $queryParam !== '' ? trim((string)$request->getQueryParam($queryParam, '')) : '';
-        $cookieLanguage = trim((string)$request->getCookies()->getValue($settings->cookieName, ''));
-        $acceptLanguage = (string)$request->getHeaders()->get('Accept-Language', '');
-
-        $targetSite = null;
-        $decisionSource = 'none';
-        if ($requestedLanguage !== '') {
-            $targetSite = $this->resolveSiteForLanguage($requestedLanguage);
-            if ($targetSite instanceof Site) {
-                $this->persistLanguagePreference($targetSite->language, $settings->cookieName, $settings->cookieDurationDays);
-                $decisionSource = 'query-param';
-            }
-        }
-
-        if (!$targetSite instanceof Site && $cookieLanguage !== '') {
-            $targetSite = $this->resolveSiteForLanguage($cookieLanguage);
-            if ($targetSite instanceof Site) {
-                $decisionSource = 'cookie';
-            }
-        }
-
-        if (!$targetSite instanceof Site) {
-            $targetSite = $this->resolvePreferredSiteFromHeader($acceptLanguage);
-            if ($targetSite instanceof Site) {
-                $decisionSource = 'accept-language';
-            }
-        }
-
-        if (!$targetSite instanceof Site) {
-            $targetSite = $this->fallbackSite((int)$settings->fallbackSiteId);
-            if ($targetSite instanceof Site) {
-                $decisionSource = 'fallback';
-            }
-        }
-
-        if (!$targetSite instanceof Site) {
-            $this->debugLog($settings->debugLogging, [
-                'stage' => 'no-target-site',
-                'decisionSource' => $decisionSource,
-                'requestUrl' => $request->getAbsoluteUrl(),
-                'pathInfo' => $request->getPathInfo(),
-                'queryParamName' => $queryParam,
-                'requestedLanguage' => $requestedLanguage,
-                'cookieLanguage' => $cookieLanguage,
-                'acceptLanguage' => $acceptLanguage,
-                'currentSite' => $currentSite->handle ?? null,
-            ]);
-            return;
-        }
-
-        $queryParams = $this->publicQueryParams($request->getQueryParams(), $queryParam);
-
-        $targetUrl = null;
-        if ((int)$targetSite->id !== (int)$currentSite->id) {
-            $targetUrl = $this->resolveTargetUrl($request, $targetSite, $queryParams);
-        } elseif ($requestedLanguage !== '') {
-            $targetUrl = $this->buildCurrentSiteUrl($request, $queryParams);
-        }
-
-        $this->debugLog($settings->debugLogging, [
-            'stage' => 'resolved',
-            'decisionSource' => $decisionSource,
+        $decision = $this->decideRedirect($request, $currentSite, $settings);
+        $this->debugLog($settings->debugLogging, $decision + [
             'requestUrl' => $request->getAbsoluteUrl(),
-            'pathInfo' => $request->getPathInfo(),
-            'queryParamName' => $queryParam,
-            'requestedLanguage' => $requestedLanguage,
-            'cookieLanguage' => $cookieLanguage,
-            'acceptLanguage' => $acceptLanguage,
-            'currentSite' => [
-                'id' => (int)$currentSite->id,
-                'handle' => (string)$currentSite->handle,
-                'language' => (string)$currentSite->language,
-                'baseUrl' => (string)($currentSite->getBaseUrl() ?? ''),
-            ],
-            'targetSite' => [
-                'id' => (int)$targetSite->id,
-                'handle' => (string)$targetSite->handle,
-                'language' => (string)$targetSite->language,
-                'baseUrl' => (string)($targetSite->getBaseUrl() ?? ''),
-            ],
-            'publicQueryParams' => $queryParams,
-            'targetUrl' => $targetUrl,
+            'currentSite' => (string)$currentSite->handle,
         ]);
 
-        if (!$targetUrl || $this->sameUrl($targetUrl, $request->getAbsoluteUrl())) {
+        if ($decision['persist'] !== null) {
+            $this->persistLanguagePreference($decision['persist'], $settings->cookieName, $settings->cookieDurationDays);
+        }
+
+        if ($decision['url'] === null) {
             return;
         }
 
         $response = Craft::$app->getResponse();
-        $response->redirect($targetUrl, (int)$settings->redirectStatusCode)->send();
+        // The redirect depends on the visitor and may set a cookie, so no cache should keep it.
+        $response->setNoCacheHeaders();
+        $response->redirect($decision['url'], $decision['status'])->send();
         Craft::$app->end();
+    }
+
+    /**
+     * Decides whether a request redirects, and which language preference to store.
+     *
+     * An explicit `?lang=` always ends on a URL without the parameter. Automatic
+     * redirects only leave the entry site (the one at the root of the host), so
+     * each language's own URLs stay reachable for crawlers and shared links.
+     *
+     * @return array{source:string,url:?string,status:int,persist:?string}
+     */
+    private function decideRedirect(Request $request, Site $currentSite, LanguageRedirectSettingsModel $settings): array
+    {
+        $decision = ['source' => 'none', 'url' => null, 'status' => (int)$settings->redirectStatusCode, 'persist' => null];
+        $path = trim((string)$request->getPathInfo(), '/');
+        $queryParam = $settings->persistQueryParam;
+        $requested = $queryParam !== '' ? $request->getQueryParam($queryParam) : null;
+        $requestedSite = is_string($requested) ? $this->resolveSiteForLanguage($requested) : null;
+        // Several site groups can share a language: stay on the current site when it already matches.
+        if ($requestedSite instanceof Site && $this->normalizeLanguage($requested) === $this->normalizeLanguage((string)$currentSite->language)) {
+            $requestedSite = $currentSite;
+        }
+
+        if (
+            $requestedSite instanceof Site
+            && !$this->isExcludedPath($path, $this->withoutCatchAllPatterns($settings->excludePathPatterns))
+        ) {
+            $decision['source'] = 'query-param';
+            $decision['persist'] = (string)$requestedSite->language;
+            if ((int)$requestedSite->id === (int)$currentSite->id) {
+                $decision['url'] = $this->urlWithoutQueryParam($request->getAbsoluteUrl(), $queryParam);
+                $decision['status'] = 301;
+            } else {
+                $decision['url'] = $this->resolveTargetUrl(
+                    $request,
+                    $requestedSite,
+                    $this->publicQueryParams($request->getQueryParams(), $queryParam)
+                );
+            }
+
+            return $decision;
+        }
+
+        if ($this->isExcludedPath($path, $settings->excludePathPatterns)) {
+            return $decision;
+        }
+
+        [$targetSite, $decision['source']] = $this->preferredSite($request, $settings);
+        if (!$targetSite instanceof Site || (int)$targetSite->id === (int)$currentSite->id) {
+            return $decision;
+        }
+
+        // Coming from another page of the website means the visitor picked this language.
+        if ($this->isInternalNavigation($request)) {
+            $decision['source'] = 'internal-navigation';
+            $decision['persist'] = (string)$currentSite->language;
+            return $decision;
+        }
+
+        if (!$this->isEntrySite($currentSite)) {
+            $decision['source'] = 'language-site';
+            return $decision;
+        }
+
+        $targetUrl = $this->resolveTargetUrl(
+            $request,
+            $targetSite,
+            $this->publicQueryParams($request->getQueryParams(), $queryParam)
+        );
+        if (!$this->sameUrl($targetUrl, $request->getAbsoluteUrl())) {
+            $decision['url'] = $targetUrl;
+        }
+
+        return $decision;
+    }
+
+    /**
+     * The site that suits the visitor: stored preference, browser languages, then
+     * the fallback site. Requests that state no language, such as most crawlers,
+     * have no preferred site.
+     *
+     * @return array{0:?Site,1:string}
+     */
+    private function preferredSite(Request $request, LanguageRedirectSettingsModel $settings): array
+    {
+        $cookieSite = $this->resolveSiteForLanguage((string)$request->getCookies()->getValue($settings->cookieName, ''));
+        if ($cookieSite instanceof Site) {
+            return [$cookieSite, 'cookie'];
+        }
+
+        $acceptLanguage = (string)$request->getHeaders()->get('Accept-Language', '');
+        if ($this->parseAcceptLanguageHeader($acceptLanguage) === []) {
+            return [null, 'none'];
+        }
+
+        $headerSite = $this->resolvePreferredSiteFromHeader($acceptLanguage);
+        return $headerSite instanceof Site
+            ? [$headerSite, 'accept-language']
+            : [$this->fallbackSite((int)$settings->fallbackSiteId), 'fallback'];
+    }
+
+    /**
+     * Whether no other site on the same host sits above this one, as `/` does for `/ca`.
+     */
+    private function isEntrySite(Site $site): bool
+    {
+        $host = $this->siteHost($site);
+        $basePath = $this->siteBasePath($site);
+        foreach (Craft::$app->getSites()->getAllSites() as $other) {
+            if ((int)$other->id === (int)$site->id || !$other->getBaseUrl() || $this->siteHost($other) !== $host) {
+                continue;
+            }
+
+            $otherPath = $this->siteBasePath($other);
+            if ($basePath !== $otherPath && ($otherPath === '' || str_starts_with($basePath, $otherPath . '/'))) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function isInternalNavigation(Request $request): bool
+    {
+        $refererHost = strtolower((string)parse_url((string)$request->getReferrer(), PHP_URL_HOST));
+        if ($refererHost === '') {
+            return false;
+        }
+
+        if ($refererHost === strtolower((string)$request->getHostName())) {
+            return true;
+        }
+
+        foreach (Craft::$app->getSites()->getAllSites() as $site) {
+            if ($this->siteHost($site) === $refererHost) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function siteHost(Site $site): string
+    {
+        return strtolower((string)parse_url((string)$site->getBaseUrl(), PHP_URL_HOST));
+    }
+
+    /**
+     * Patterns that exclude every path only switch off automatic redirects; an
+     * explicit language in the URL still has to be handled.
+     *
+     * @param array<int, string> $patterns
+     * @return array<int, string>
+     */
+    private function withoutCatchAllPatterns(array $patterns): array
+    {
+        return array_values(array_filter(
+            $patterns,
+            static fn(string $pattern): bool => !in_array(trim($pattern, '^$'), ['.+', '.*', '.'], true)
+        ));
+    }
+
+    /**
+     * Removes one query parameter and leaves the rest of the URL as it was requested.
+     */
+    private function urlWithoutQueryParam(string $url, string $param): string
+    {
+        [$base, $query] = array_pad(explode('?', $url, 2), 2, '');
+        $pairs = array_filter(
+            explode('&', $query),
+            static fn(string $pair): bool => $pair !== '' && urldecode(explode('=', $pair, 2)[0]) !== $param
+        );
+
+        return $pairs === [] ? $base : $base . '?' . implode('&', $pairs);
     }
 
     public function persistPreferenceAndRedirect(string $language, ?string $returnUrl = null): Response
@@ -242,13 +339,7 @@ class LanguageRedirectService
             return '#';
         }
 
-        $settings = PragmaticWebToolkit::$plugin->languageRedirectSettings->get();
-        $targetUrl = $this->returnUrlForSite($targetSite, $element);
-        $separator = str_contains($targetUrl, '?') ? '&' : '?';
-
-        return $targetUrl . $separator . http_build_query([
-            $settings->persistQueryParam => $this->normalizeLanguage((string)$targetSite->language),
-        ]);
+        return $this->returnUrlForSite($targetSite, $element);
     }
 
     /**
@@ -395,7 +486,7 @@ class LanguageRedirectService
     /**
      * @param array<string, mixed> $queryParams
      */
-    private function resolveTargetUrl(Request $request, Site $targetSite, array $queryParams): string
+    protected function resolveTargetUrl(Request $request, Site $targetSite, array $queryParams): string
     {
         $path = trim((string)$request->getPathInfo(), '/');
         if ($path === '') {
@@ -434,15 +525,6 @@ class LanguageRedirectService
 
         $url = (string)($localized->getUrl() ?? '');
         return $url !== '' ? $url : null;
-    }
-
-    /**
-     * @param array<string, mixed> $queryParams
-     */
-    private function buildCurrentSiteUrl(Request $request, array $queryParams): string
-    {
-        $path = trim((string)$request->getPathInfo(), '/');
-        return UrlHelper::siteUrl($path, $queryParams);
     }
 
     private function persistLanguagePreference(string $language, string $cookieName, int $days): void

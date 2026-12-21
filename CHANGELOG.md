@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Keep language URLs clean and reachable for search engines:
+  - Language switcher links no longer add `?lang=`. A visitor who follows a link to another language keeps it, and the choice is remembered.
+  - Redirect URLs that already carry `?lang=` for their own language to the URL without it, with a 301.
+  - Only redirect automatically from the site at the root of the host, never from a language's own URLs such as `/ca/`, and never when the request states no language, as most crawlers do.
 - Prepare sites for AI agents, in a new SEO tab "IA / Agentes" that also lists the URLs to check:
   - Serve `/llms.txt`, a Markdown index of every language and every sitemap page with its exact URL, built from published entries and cached until an entry or the SEO options change.
   - Serve `/openapi.json`, describing what an agent can request: the index, robots.txt, each language's sitemap and any page as HTML or Markdown.
