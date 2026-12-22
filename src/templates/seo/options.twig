@@ -97,6 +97,18 @@
           <summary>¿Qué hace este valor?</summary>
           <p>Reglas de <code>/robots.txt</code> para el dominio de este sitio. Si se deja vacío se permite todo. Las líneas <code>Sitemap:</code> de todos los sitios del mismo dominio se añaden automáticamente, y si <code>disallowRobots</code> está activo en la configuración de Craft se bloquea todo. <a href="https://developers.google.com/search/docs/crawling-indexing/robots/create-robots-txt" target="_blank" rel="noopener">Saber más</a></p>
         </details>
+        {% if robotsFileStatus == 'published' %}
+          <p class="light">El servidor no deja que Craft responda a <code>/robots.txt</code>, así que estas reglas se publican en un archivo en la raíz web y se actualizan solas.</p>
+        {% elseif robotsFileStatus == 'foreign' %}
+          <p class="warning has-icon"><span class="icon" aria-hidden="true"></span>
+            <span>Hay un <code>robots.txt</code> propio en la raíz web y estas reglas no se aplican. Bórralo para que se usen las de Craft.</span></p>
+        {% elseif robotsFileStatus == 'unwritable' %}
+          <p class="warning has-icon"><span class="icon" aria-hidden="true"></span>
+            <span>El servidor oculta el <code>robots.txt</code> de Craft y no se puede escribir en la raíz web. Revisa los permisos de esa carpeta.</span></p>
+        {% elseif robotsFileStatus == 'multiple_hosts' %}
+          <p class="warning has-icon"><span class="icon" aria-hidden="true"></span>
+            <span>El servidor oculta el <code>robots.txt</code> de Craft y un solo archivo no sirve para varios dominios. Pide al hosting que deje pasar <code>/robots.txt</code> a Craft.</span></p>
+        {% endif %}
       </section>
 
       <section class="seo-options-block">

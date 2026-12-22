@@ -13,6 +13,7 @@ use craft\helpers\StringHelper;
 use craft\queue\BaseJob;
 use craft\queue\Queue as CraftQueue;
 use craft\web\Request as WebRequest;
+use pragmatic\webtoolkit\domains\seo\services\RobotsFileService;
 use pragmatic\webtoolkit\jobs\SendMonitorEventJob;
 use pragmatic\webtoolkit\PragmaticWebToolkit;
 use yii\db\Query;
@@ -272,7 +273,7 @@ class MonitorService
     /**
      * Facts about this install that can break the site, read for the health endpoint.
      *
-     * @return array{project_config_pending: bool, updates_pending: bool, dev_mode: bool, environment: string, failed_jobs: ?int, oldest_waiting_job_seconds: ?int}
+     * @return array{project_config_pending: bool, updates_pending: bool, dev_mode: bool, environment: string, failed_jobs: ?int, oldest_waiting_job_seconds: ?int, robots_file?: string}
      */
     public function healthFacts(): array
     {
@@ -298,13 +299,14 @@ class MonitorService
             'environment' => (string)Craft::$app->env,
             'failed_jobs' => $failedJobs,
             'oldest_waiting_job_seconds' => $oldestWaiting,
+            'robots_file' => PragmaticWebToolkit::$plugin->seoRobotsFile->status(),
         ];
     }
 
     /**
      * Problems PWM should alert on. Critical ones can break the site; warnings need attention soon.
      *
-     * @param array{project_config_pending: bool, updates_pending: bool, dev_mode: bool, environment: string, failed_jobs: ?int, oldest_waiting_job_seconds: ?int} $facts
+     * @param array{project_config_pending: bool, updates_pending: bool, dev_mode: bool, environment: string, failed_jobs: ?int, oldest_waiting_job_seconds: ?int, robots_file?: string} $facts
      * @return array<int,array{code:string,severity:string,message:string}>
      */
     public static function healthIssues(array $facts): array
@@ -325,6 +327,13 @@ class MonitorService
         }
         if (($facts['oldest_waiting_job_seconds'] ?? 0) > self::QUEUE_STUCK_SECONDS) {
             $issues[] = ['code' => 'queue_stuck', 'severity' => 'warning', 'message' => 'The queue has not run for '.intdiv((int)$facts['oldest_waiting_job_seconds'], 60).' minutes'];
+        }
+
+        $robotsFile = $facts['robots_file'] ?? '';
+        if ($robotsFile === RobotsFileService::STATUS_UNWRITABLE) {
+            $issues[] = ['code' => 'robots_txt_hidden', 'severity' => 'warning', 'message' => 'The server hides the robots.txt from Craft and the web root is not writable, so the file could not be published'];
+        } elseif ($robotsFile === RobotsFileService::STATUS_MULTIPLE_HOSTS) {
+            $issues[] = ['code' => 'robots_txt_hidden', 'severity' => 'warning', 'message' => 'The server hides the robots.txt from Craft, and one file cannot serve several domains; ask the host to pass /robots.txt to Craft'];
         }
 
         return $issues;

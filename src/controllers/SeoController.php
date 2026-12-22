@@ -19,6 +19,7 @@ use craft\web\View;
 use pragmatic\webtoolkit\PragmaticWebToolkit;
 use pragmatic\webtoolkit\domains\seo\fields\SeoField;
 use pragmatic\webtoolkit\domains\seo\fields\SeoFieldValue;
+use pragmatic\webtoolkit\domains\seo\services\RobotsFileService;
 use pragmatic\webtoolkit\jobs\SeoAssetsImportJob;
 use pragmatic\webtoolkit\jobs\ApplySectionSeoJob;
 use pragmatic\webtoolkit\jobs\SaveSeoEntriesJob;
@@ -73,6 +74,7 @@ class SeoController extends Controller
             'selectedSite' => $selectedSite,
             'selectedSiteId' => $selectedSiteId,
             'settings' => $settings,
+            'robotsFileStatus' => PragmaticWebToolkit::$plugin->seoRobotsFile->status(),
         ]);
     }
 
@@ -1327,6 +1329,7 @@ class SeoController extends Controller
 
         $response = Craft::$app->getResponse();
         $response->getHeaders()->set('Content-Type', 'text/plain; charset=UTF-8');
+        $response->getHeaders()->set(RobotsFileService::HEADER, '1');
         $response->format = Response::FORMAT_RAW;
         $response->content = $content;
 
