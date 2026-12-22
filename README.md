@@ -6,6 +6,24 @@ Set `PWT_CP_MAINTENANCE_MODE=true` in the site's `.env` to show a maintenance pa
 
 This limits access through the control panel interface; it does not block action endpoints or other ways to write content.
 
+## robots.txt
+
+PWT serves `/robots.txt` from Craft, with the rules in SEO > Options. Some hosts
+answer that URL themselves, often blocking most crawlers, unless the web root
+has a `robots.txt` file. PWT detects this and publishes its rules as a file:
+
+- It requests the site's own `/robots.txt` from a queue job, at most every six
+  hours. If Craft answers, no file is written.
+- The file is updated when the SEO options are saved, and restored if a deploy
+  removes it (on control panel visits, console commands and PWM health checks,
+  at most every ten minutes).
+- A `robots.txt` with other rules is never changed. One with the same rules is
+  taken over. Delete the marker in its first line to edit the file by hand.
+- Nothing is written in `devMode`, when sites use several domains (one file
+  can't serve them all), or with `PWT_ROBOTS_FILE=false`.
+
+Don't commit the generated file: keep it out of the project's repository.
+
 ## Pragmatic Web Monitor
 
 Configure these environment variables to expose the authenticated health endpoint:
@@ -32,8 +50,9 @@ The status is `healthy`, or `degraded` with a list of `issues`, each with a
 
 - Critical: project config changes not applied, and pending Craft or plugin
   migrations. Both usually mean `craft up` did not finish after a deploy.
-- Warning: `devMode` on in production, failed queue jobs, and a queue that has
-  not run for more than 30 minutes.
+- Warning: `devMode` on in production, failed queue jobs, a queue that has not
+  run for more than 30 minutes, and a `robots.txt` hidden by the server that PWT
+  could not publish as a file (`robots_txt_hidden`).
 
 `capabilities` lists what this version of PWT offers (`inventory`,
 `inventory.date_updated`, `inventory.fingerprint`, `resolve`, `run_queue`), so

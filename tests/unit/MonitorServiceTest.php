@@ -229,6 +229,16 @@ class MonitorServiceTest extends TestCase
      * @param array<string,mixed> $overrides
      * @return array{project_config_pending: bool, updates_pending: bool, dev_mode: bool, environment: string, failed_jobs: ?int, oldest_waiting_job_seconds: ?int}
      */
+    public function testAHiddenRobotsTxtIsAWarningOnlyWhenItCouldNotBePublished(): void
+    {
+        foreach (['unwritable', 'multiple_hosts'] as $status) {
+            self::assertSame(['robots_txt_hidden' => 'warning'], array_column(MonitorService::healthIssues($this->facts(['robots_file' => $status])), 'severity', 'code'));
+        }
+        foreach (['off', 'served', 'published', 'foreign', 'unknown'] as $status) {
+            self::assertSame([], MonitorService::healthIssues($this->facts(['robots_file' => $status])));
+        }
+    }
+
     private function facts(array $overrides = []): array
     {
         return [

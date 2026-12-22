@@ -33,6 +33,7 @@ class MonitorController extends Controller
     {
         Craft::$app->getDb()->open();
         $monitor = PragmaticWebToolkit::$plugin->monitor;
+        PragmaticWebToolkit::$plugin->seoRobotsFile->check();
         $facts = $monitor->healthFacts();
         $issues = $monitor::healthIssues($facts);
 

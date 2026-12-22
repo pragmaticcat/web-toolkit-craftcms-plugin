@@ -9,6 +9,7 @@ use craft\helpers\Db;
 use craft\helpers\StringHelper;
 use yii\db\Query;
 use yii\db\Schema;
+use pragmatic\webtoolkit\PragmaticWebToolkit;
 
 class MetaSettingsService
 {
@@ -152,6 +153,7 @@ class MetaSettingsService
         ])->execute();
 
         $this->invalidateAgentCaches();
+        PragmaticWebToolkit::$plugin->seoRobotsFile->refresh();
     }
 
     /**

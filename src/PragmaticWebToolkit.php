@@ -64,6 +64,7 @@ use pragmatic\webtoolkit\domains\seo\services\SeoPromptsService;
 use pragmatic\webtoolkit\domains\seo\services\MetaSettingsService as SeoMetaSettingsService;
 use pragmatic\webtoolkit\domains\seo\services\SitemapService as SeoSitemapService;
 use pragmatic\webtoolkit\domains\seo\services\AgentReadinessService as SeoAgentReadinessService;
+use pragmatic\webtoolkit\domains\seo\services\RobotsFileService as SeoRobotsFileService;
 use pragmatic\webtoolkit\domains\seo\variables\PragmaticSeoVariable;
 use pragmatic\webtoolkit\domains\sync\services\MysqlDumpService;
 use pragmatic\webtoolkit\domains\sync\services\MysqlRestoreService;
@@ -123,6 +124,7 @@ use yii\base\InvalidConfigException;
  * @property SeoMetaSettingsService $seoMetaSettings
  * @property SeoSitemapService $seoSitemap
  * @property SeoAgentReadinessService $seoAgents
+ * @property SeoRobotsFileService $seoRobotsFile
  * @property SyncSettingsService $syncSettings
  * @property MysqlDumpService $syncMysqlDump
  * @property MysqlRestoreService $syncMysqlRestore
@@ -212,6 +214,7 @@ class PragmaticWebToolkit extends Plugin
             'seoMetaSettings' => SeoMetaSettingsService::class,
             'seoSitemap' => SeoSitemapService::class,
             'seoAgents' => SeoAgentReadinessService::class,
+            'seoRobotsFile' => SeoRobotsFileService::class,
             'syncSettings' => SyncSettingsService::class,
             'syncMysqlDump' => MysqlDumpService::class,
             'syncMysqlRestore' => MysqlRestoreService::class,
@@ -250,6 +253,7 @@ class PragmaticWebToolkit extends Plugin
         $this->registerRedirectHandling();
         $this->registerMonitorEvents();
         $this->registerAgentMarkdownResponses();
+        $this->registerRobotsFileChecks();
 
         Craft::$app->onInit(function () {
             $this->ensureSeoFieldsAreTranslatable();
@@ -660,6 +664,31 @@ JS;
                 }
             });
         }
+    }
+
+    /**
+     * Control panel visits and console commands, such as a deploy's `craft up`, keep the
+     * robots.txt file up to date. PWM's health check does it on sites nobody visits.
+     */
+    private function registerRobotsFileChecks(): void
+    {
+        $request = Craft::$app->getRequest();
+        if (!$request->getIsConsoleRequest() && !$request->getIsCpRequest()) {
+            return;
+        }
+
+        Event::on(Application::class, Application::EVENT_AFTER_REQUEST, function (): void {
+            if ($this->isInstalled) {
+                $this->seoRobotsFile->check();
+            }
+        });
+    }
+
+    protected function beforeUninstall(): void
+    {
+        $this->seoRobotsFile->removeFile();
+
+        parent::beforeUninstall();
     }
 
     private function ensureSeoFieldsAreTranslatable(): void
