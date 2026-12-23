@@ -61,6 +61,11 @@ class MonitorUrlResolver
         $site = $match['site'];
         $uri = $match['uri'];
         $element = Craft::$app->getElements()->getElementByUri($uri === '' ? Element::HOMEPAGE_URI : $uri, $site['id']);
+        if ($element !== null && self::isLive($element) && !$element->getRoute()) {
+            // Craft ignores a live element without a route, e.g. an entry that keeps an old URI
+            // after its section stopped having URLs, and goes on as if nothing had the URI.
+            $element = null;
+        }
         if ($element !== null && self::isLive($element)) {
             return ['status' => self::OK, 'kind' => 'element', 'type' => $element::lowerDisplayName(), 'id' => (int)$element->id, 'site' => $site['handle']];
         }

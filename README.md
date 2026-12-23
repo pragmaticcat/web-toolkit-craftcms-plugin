@@ -85,7 +85,7 @@ Reading the inventory does not change content or settings.
 HTTP requests, so PWM does not have to request every link on the site. Each
 result has a `status`:
 
-- `ok`: a live element, a file under the web root, a template route or a
+- `ok`: a live element that Craft can route, a file under the web root, a template route or a
   public template.
 - `redirect`: a Redirects rule sends it to `to`; `to_status` is the status of
   the destination.

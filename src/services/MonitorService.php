@@ -646,11 +646,47 @@ class MonitorService
 
     private function siteEntryQuery(Site $site): EntryQuery
     {
-        return Entry::find()
+        $query = Entry::find()
             ->siteId((int)$site->id)
             ->status('live')
             ->uri(':notempty:')
             ->orderBy(['elements.id' => SORT_ASC]);
+
+        $condition = self::sectionsWithUrlsCondition($this->sectionIdsWithoutUrls((int)$site->id));
+
+        return $condition === null ? $query : $query->andWhere($condition);
+    }
+
+    /**
+     * Sections whose entries have no URL on the site. Their entries can still have an old URI
+     * in the database until Craft resaves them, but Craft answers it with a 404.
+     *
+     * @return int[]
+     */
+    private function sectionIdsWithoutUrls(int $siteId): array
+    {
+        $ids = [];
+        foreach (Craft::$app->getEntries()->getAllSections() as $section) {
+            if (!PragmaticWebToolkit::$plugin->seoSitemap->sectionHasUrlsForSite($section, $siteId)) {
+                $ids[] = (int)$section->id;
+            }
+        }
+
+        return $ids;
+    }
+
+    /**
+     * Leaves out the entries of the given sections. Nested entries have no section (NULL), which
+     * `NOT IN` alone would also drop, so they are kept explicitly.
+     *
+     * @param int[] $sectionIdsWithoutUrls
+     * @return array<int|string,mixed>|null
+     */
+    public static function sectionsWithUrlsCondition(array $sectionIdsWithoutUrls): ?array
+    {
+        return $sectionIdsWithoutUrls === []
+            ? null
+            : ['or', ['entries.sectionId' => null], ['not', ['entries.sectionId' => $sectionIdsWithoutUrls]]];
     }
 
     private function url(): string

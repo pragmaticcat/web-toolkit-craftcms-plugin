@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Leave entries of sections without URLs out of the monitoring inventory, even when they keep an old URI in the database, so PWM doesn't report them as 404s.
+- Stop `monitor/resolve` from reporting those old URIs as working: like Craft, it now ignores live elements without a route.
 - Publish `robots.txt` as a file in the web root when the server answers `/robots.txt` itself instead of passing it to Craft, as some hosts do with their own restrictive rules. The file follows the SEO options and is restored after deploys. Other `robots.txt` files are never changed, and nothing is written in `devMode`, with several domains or with `PWT_ROBOTS_FILE=false`. SEO > Options shows when a file replaces Craft's rules, and the health endpoint reports `robots_txt_hidden` when the file can't be published.
 - Keep language URLs clean and reachable for search engines:
   - Language switcher links no longer add `?lang=`. A visitor who follows a link to another language keeps it, and the choice is remembered.
