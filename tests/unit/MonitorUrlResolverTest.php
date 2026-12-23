@@ -2,9 +2,15 @@
 
 namespace pragmatic\webtoolkit\tests\unit;
 
+use Craft;
+use craft\elements\Entry;
 use PHPUnit\Framework\TestCase;
+use pragmatic\webtoolkit\PragmaticWebToolkit;
+use pragmatic\webtoolkit\services\DomainManager;
 use pragmatic\webtoolkit\services\MonitorService;
 use pragmatic\webtoolkit\services\MonitorUrlResolver;
+use ReflectionClass;
+use ReflectionProperty;
 
 /**
  * Covers how PWM's URLs are matched to a Craft site before they are resolved.
@@ -72,5 +78,157 @@ class MonitorUrlResolverTest extends TestCase
         array_map('unlink', [$dir.'/index.twig', $dir.'/_partials/footer.twig']);
         rmdir($dir.'/_partials');
         rmdir($dir);
+    }
+
+    public function testALiveEntryWithARouteWorks(): void
+    {
+        $result = $this->resolveWithEntry(Entry::STATUS_LIVE, ['templates/render', ['template' => 'page']]);
+
+        self::assertSame(MonitorUrlResolver::OK, $result['status']);
+        self::assertSame('element', $result['kind']);
+    }
+
+    public function testALiveEntryWithoutARouteIsNotFound(): void
+    {
+        $result = $this->resolveWithEntry(Entry::STATUS_LIVE, null);
+
+        self::assertSame(['status' => MonitorUrlResolver::NOT_FOUND, 'site' => 'ca'], $result);
+    }
+
+    public function testATemplateStillAnswersWhenTheEntryHasNoRoute(): void
+    {
+        $result = $this->resolveWithEntry(Entry::STATUS_LIVE, null, true);
+
+        self::assertSame(MonitorUrlResolver::OK, $result['status']);
+        self::assertSame('template', $result['kind']);
+    }
+
+    public function testADisabledEntryIsStillReportedAsDisabled(): void
+    {
+        self::assertSame(MonitorUrlResolver::DISABLED, $this->resolveWithEntry(Entry::STATUS_DISABLED, null)['status']);
+    }
+
+    /**
+     * Resolves a URL whose URI belongs to an entry, on an install without redirects or custom routes.
+     *
+     * @param array<mixed>|null $route
+     * @return array<string,mixed>
+     */
+    private function resolveWithEntry(string $status, ?array $route, bool $templateExists = false): array
+    {
+        $previousApp = Craft::$app ?? null;
+        $pluginProperty = new ReflectionProperty(PragmaticWebToolkit::class, 'plugin');
+        $previousPlugin = $pluginProperty->isInitialized() ? $pluginProperty->getValue() : null;
+
+        $previousWebroot = Craft::getAlias('@webroot', false);
+
+        try {
+            Craft::setAlias('@webroot', __DIR__);
+            $app = new MonitorUrlResolverApplication($templateExists);
+            Craft::$app = $app;
+
+            $entry = $this->getMockBuilder(Entry::class)
+                ->disableOriginalConstructor()
+                ->onlyMethods(['getStatus', 'getRoute'])
+                ->getMock();
+            $entry->id = 7;
+            $entry->method('getStatus')->willReturn($status);
+            $entry->method('getRoute')->willReturn($route);
+            $app->entry = $entry;
+
+            $domains = $this->createMock(DomainManager::class);
+            $domains->method('isEnabled')->willReturn(false);
+            $plugin = (new ReflectionClass(PragmaticWebToolkit::class))->newInstanceWithoutConstructor();
+            $plugin->set('domains', $domains);
+            PragmaticWebToolkit::$plugin = $plugin;
+
+            return (new MonitorUrlResolver())->resolve('https://www.example.cat/item-de-navegacio/main-menu');
+        } finally {
+            Craft::setAlias('@webroot', $previousWebroot === false ? null : $previousWebroot);
+            Craft::$app = $previousApp;
+            if ($previousPlugin !== null) {
+                $pluginProperty->setValue(null, $previousPlugin);
+            }
+        }
+    }
+}
+
+/**
+ * The parts of a Craft application the resolver uses, with one entry behind every URI.
+ */
+class MonitorUrlResolverApplication
+{
+    public string $language = 'ca';
+    public ?Entry $entry = null;
+
+    /** @var array<int,mixed> */
+    public array $rules = [];
+
+    public function __construct(private readonly bool $templateExists) {}
+
+    public function getIsInstalled(): bool
+    {
+        return false;
+    }
+
+    public function getBasePath(): string
+    {
+        return dirname((string)(new ReflectionClass(Craft::class))->getFileName());
+    }
+
+    public function getSites(): self
+    {
+        return $this;
+    }
+
+    /** @return array<int,object> */
+    public function getAllSites(): array
+    {
+        return [new class {
+            public int $id = 1;
+            public string $handle = 'ca';
+            public bool $hasUrls = true;
+
+            public function getBaseUrl(): string
+            {
+                return 'https://www.example.cat/';
+            }
+        }];
+    }
+
+    public function getElements(): self
+    {
+        return $this;
+    }
+
+    public function getElementByUri(string $uri, int $siteId): ?Entry
+    {
+        return $this->entry;
+    }
+
+    public function getUrlManager(): self
+    {
+        return $this;
+    }
+
+    public function getView(): self
+    {
+        return $this;
+    }
+
+    public function doesTemplateExist(): bool
+    {
+        return $this->templateExists;
+    }
+
+    public function getI18n(): self
+    {
+        return $this;
+    }
+
+    /** @param array<string,mixed> $params */
+    public function translate(string $category, string $message, array $params = [], ?string $language = null): string
+    {
+        return $message;
     }
 }

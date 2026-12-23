@@ -4,6 +4,8 @@ namespace pragmatic\webtoolkit\tests\unit;
 
 use PHPUnit\Framework\TestCase;
 use pragmatic\webtoolkit\services\MonitorService;
+use yii\db\Connection;
+use yii\db\Query;
 
 /**
  * Covers the request signature, the entry save filter and deploy detection used with Pragmatic Web Monitor.
@@ -154,6 +156,29 @@ class MonitorServiceTest extends TestCase
         self::assertStringContainsString('$sitemap->isEntryInSitemap($entry, $typeRows)', $monitor);
         // Reading the inventory must not write sitemap settings.
         self::assertStringContainsString('$sitemap->entryTypeRows($siteId, false)', $monitor);
+    }
+
+    public function testInventoryLeavesOutSectionsWithoutUrlsButKeepsNestedEntries(): void
+    {
+        if (!in_array('sqlite', \PDO::getAvailableDrivers(), true)) {
+            self::markTestSkipped('Needs the pdo_sqlite extension.');
+        }
+
+        $db = new Connection(['dsn' => 'sqlite::memory:']);
+        $db->createCommand('CREATE TABLE entries (id INTEGER, sectionId INTEGER)')->execute();
+        // Entry 1: page section. Entry 2: section without URLs and an old URI. Entry 3: nested entry.
+        $db->createCommand('INSERT INTO entries VALUES (1, 10), (2, 20), (3, NULL)')->execute();
+        $ids = static fn(?array $condition): array => array_map('intval', (new Query())
+            ->select('id')->from('entries')->where($condition)->orderBy('id')->column($db));
+
+        self::assertSame([1, 3], $ids(MonitorService::sectionsWithUrlsCondition([20])));
+        self::assertSame([3], $ids(MonitorService::sectionsWithUrlsCondition([10, 20])));
+        self::assertNull(MonitorService::sectionsWithUrlsCondition([]));
+
+        // The URL count, the page total and the listed URLs must all use the filtered query.
+        $monitor = (string)file_get_contents(dirname(__DIR__, 2).'/src/services/MonitorService.php');
+        self::assertSame(1, substr_count($monitor, "->uri(':notempty:')"));
+        self::assertSame(3, substr_count($monitor, '$this->siteEntryQuery($site)'));
     }
 
     public function testAHealthyInstallHasNoIssues(): void
